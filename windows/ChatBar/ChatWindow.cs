@@ -23,7 +23,6 @@ namespace ChatBar
         private readonly UnreadTracker unread = new UnreadTracker();
         private readonly Timer retry;
         private readonly List<PopupWindow> popups = new List<PopupWindow>();
-        private CoreWebView2Environment? environment;
         private WebView2? webView;
         private bool pageLoaded;
         private bool quitting;
@@ -46,7 +45,7 @@ namespace ChatBar
 
             // Chat Bar can start before the network is up, so keep trying after an error page.
             retry = new Timer { Interval = retryMilliseconds };
-            retry.Tick += (_, _) => { retry.Stop(); Core?.Navigate(site.Start.AbsoluteUri); };
+            retry.Tick += (_, _) => { retry.Stop(); Reload(); };
         }
 
         public ChatState State { get; private set; } = ChatState.Offline;
@@ -63,7 +62,7 @@ namespace ChatBar
         {
             _ = Handle;
             var options = new CoreWebView2EnvironmentOptions { Language = CultureInfo.CurrentUICulture.Name };
-            environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataFolder, "WebView2"), options);
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataFolder, "WebView2"), options);
             Log.Write($"Chat Bar {Application.ProductVersion}, WebView2 {environment.BrowserVersionString}");
 
             var view = new WebView2 { Dock = DockStyle.Fill };
@@ -97,6 +96,9 @@ namespace ChatBar
             Activate();
             webView?.Focus();
         }
+
+        /// <summary>Back to Chat from wherever the window ended up.</summary>
+        public void Reload() => Core?.Navigate(site.Start.AbsoluteUri);
 
         public void HideWindow()
         {
@@ -196,7 +198,8 @@ namespace ChatBar
         /// </summary>
         private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            var fromChat = Uri.TryCreate(((CoreWebView2)sender!).Source, UriKind.Absolute, out var asking) && site.IsChatPage(asking);
+            var opener = (CoreWebView2)sender!;
+            var fromChat = Uri.TryCreate(opener.Source, UriKind.Absolute, out var asking) && site.IsChatPage(asking);
             Uri.TryCreate(e.Uri, UriKind.Absolute, out var target);
             var opens = target == null && !string.IsNullOrEmpty(e.Uri) ? Opens.Nowhere : NewWindows.Decide(site, fromChat, target);
             // Only pages on the way to signing in are named: a link in a message is nobody's business.
@@ -214,12 +217,14 @@ namespace ChatBar
             try
             {
                 popup = new PopupWindow(site, openExternal, fromChat, Icon, e.WindowFeatures);
-                var core = await popup.LoadAsync(environment!, OnNewWindowRequested);
+                // It has to come from the same environment as the page that asked, and must not load anything itself.
+                var core = await popup.LoadAsync(opener.Environment, OnNewWindowRequested);
                 if (quitting || IsDisposed) throw new OperationCanceledException();
                 popup.ReachedChat += OnPopupReachedChat;
                 popup.FormClosed += (_, _) => popups.Remove(popup);
                 popups.Add(popup);
                 e.NewWindow = core;
+                e.Handled = true;
                 popup.Show();
                 popup.Activate();
             }
@@ -244,7 +249,7 @@ namespace ChatBar
             if (popup.FromChat || State != ChatState.Offline) return;
             Log.Write("signed in from a window");
             popup.CloseSoon();
-            Core?.Navigate(site.Start.AbsoluteUri);
+            Reload();
             ShowWindow();
         }
 

@@ -20,6 +20,7 @@ namespace ChatBar.Tests
     internal static class Tests
     {
         private static int failures;
+        private static PopupWindow? leftOpen;
 
         [STAThread]
         private static int Main(string[] args)
@@ -55,10 +56,11 @@ namespace ChatBar.Tests
                 {
                     try { await (fake == null ? GooglePages(app, opened, images) : Behaviour(app, fake, opened, images)); }
                     catch (Exception e) { Check(false, "unexpected error: " + e); }
-                    app.Tray.ContextMenuStrip.Items[3].PerformClick();
+                    Menu(app, "종료").PerformClick();
                 }));
                 Application.Run(app);
             }
+            if (leftOpen != null) Check(leftOpen.IsDisposed, "quitting closes a window that is still open");
             Console.WriteLine("--- log");
             Console.WriteLine(File.ReadAllText(Path.Combine(folder, "log.txt")));
             Console.WriteLine(failures == 0 ? "all passed" : $"{failures} failed");
@@ -106,7 +108,7 @@ namespace ChatBar.Tests
             Check(!window.Visible, "window stays hidden at sign-in");
             Desktop.ShowInTaskbar();
 
-            var autostart = app.Tray.ContextMenuStrip.Items[1];
+            var autostart = Menu(app, "Windows 시작 시 자동 실행");
             autostart.PerformClick();
             Check(Autostart.IsEnabled, "menu turns starting with Windows on");
             autostart.PerformClick();
@@ -221,10 +223,23 @@ namespace ChatBar.Tests
             site.Listen();
             await Expect(app, ChatState.Read, "recovers by itself");
 
+            await Run(window, "window.open('/signin'); 0");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            var doomed = window.Popups.FirstOrDefault();
             Process.GetProcessById((int)window.Core!.BrowserProcessId).Kill();
             await Expect(app, ChatState.Offline, "browser process killed");
             await Expect(app, ChatState.Read, "restarts the browser process");
+            Check(doomed != null && doomed.IsDisposed && window.Popups.Count == 0, "and closes the windows that died with it");
+
+            await Until(() => Run(window, "document.readyState === 'complete'"), seconds: 5);
+            await Run(window, "window.open('/signin'); 0");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            leftOpen = window.Popups.FirstOrDefault();
+            Check(leftOpen != null, "a window opens after the restart");
         }
+
+        private static ToolStripItem Menu(TrayApp app, string text) =>
+            app.Tray.ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == text);
 
         /// <summary>Sign-in pages open windows. Whatever they open, the main window has to end up on Chat.</summary>
         private static async Task SigningIn(TrayApp app, FakeChat site, List<Uri> opened)
@@ -237,6 +252,9 @@ namespace ChatBar.Tests
                 await Until(() => window.State == ChatState.Offline && Where(window.Core) == path, seconds: 5);
             }
             opened.Clear();
+            // The download above left WebView2's own download list open. Nothing else of its own may show.
+            window.Core!.CloseDefaultDownloadDialog();
+            Check(await NoBrowserWindows(window), "WebView2 shows no window of its own to begin with");
 
             // Google's page about Chat: its sign-in link opens a new window.
             await SignedOutAt("/landing");
@@ -317,6 +335,12 @@ namespace ChatBar.Tests
             Check(window.Popups.Count == 0 && await NoBrowserWindows(window), "and leaves no empty window");
             Check(window.State == ChatState.Read, "Chat stays as it was");
             opened.Clear();
+
+            // Stuck on some other page: the menu leads back.
+            await SignedOutAt("/landing");
+            Menu(app, "새로 고침").PerformClick();
+            await Until(() => window.State == ChatState.Read, seconds: 5);
+            Check(window.State == ChatState.Read && Where(window.Core) == "/chat", "the menu brings a stray page back to Chat");
         }
 
         /// <summary>Google's signed-out pages, without signing in: where the sign-in link on the page about Chat ends up.</summary>

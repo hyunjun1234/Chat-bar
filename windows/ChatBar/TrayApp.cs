@@ -81,6 +81,7 @@ namespace ChatBar
         {
             var menu = new ContextMenuStrip();
             menu.Items.Add("Google Chat 열기", null, (_, _) => Window.ShowWindow());
+            menu.Items.Add("새로 고침", null, (_, _) => Window.Reload());
             var autostart = new ToolStripMenuItem("Windows 시작 시 자동 실행", null, (_, _) => Autostart.IsEnabled = !Autostart.IsEnabled);
             menu.Items.Add(autostart);
             menu.Items.Add(new ToolStripSeparator());
