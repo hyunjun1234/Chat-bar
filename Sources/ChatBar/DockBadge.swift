@@ -30,25 +30,14 @@ final class DockBadgeReader {
         guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
         else { return nil }
         let root = AXUIElementCreateApplication(dock.processIdentifier)
-        for list in children(of: root) {
-            for item in children(of: list) where isItem(item, for: appURL) { return item }
+        for list in root.elements(kAXChildrenAttribute) {
+            for item in list.elements(kAXChildrenAttribute) where isItem(item, for: appURL) { return item }
         }
         return nil
     }
 
     private func isItem(_ item: AXUIElement, for appURL: URL) -> Bool {
-        guard let url = attribute("AXURL", of: item) as? URL else { return false }
+        guard let url = item.value(kAXURLAttribute) as? URL else { return false }
         return url.standardizedFileURL.path == appURL.standardizedFileURL.path
-    }
-
-    private func children(of element: AXUIElement) -> [AXUIElement] {
-        attribute(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
-    }
-
-    private func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
-        // A hung Dock must not freeze the menu bar icon for the default 6 seconds.
-        AXUIElementSetMessagingTimeout(element, 0.5)
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 }

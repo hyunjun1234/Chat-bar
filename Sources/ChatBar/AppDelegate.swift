@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let reader = DockBadgeReader()
     private var statusItem: NSStatusItem!
     private var timer: Timer?
+    private var closeShortcut: CloseShortcut?
     private var state: ChatState?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         requestPermission()
         refresh()
+        closeShortcut = CloseShortcut(targetBundleID: targetBundleID)
 
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }

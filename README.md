@@ -44,6 +44,7 @@ xattr -dr com.apple.quarantine "/Applications/Chat Bar.app" && open "/Applicatio
 
 - **왼쪽 클릭**: Google Chat을 엽니다. 꺼져 있으면 실행합니다.
 - **오른쪽 클릭**: 메뉴를 엽니다. Mac을 켤 때마다 자동으로 띄우려면 여기서 **로그인 시 자동 실행**을 켜세요.
+- **Google Chat에서 Cmd+W**: 마지막 창이면 앱을 끄지 않고 숨깁니다. 그래서 창을 닫아도 새 메시지를 계속 알 수 있습니다. 완전히 끄려면 Cmd+Q를 누르세요. 창 왼쪽 위의 빨간 닫기 버튼을 누르면 앱이 꺼집니다.
 
 ## 문제 해결
 
@@ -72,7 +73,7 @@ defaults write com.local.chatbar targetBundleID "$(mdls -raw -name kMDItemCFBund
 
 ## 개인정보
 
-메시지 내용은 읽지 않고, 인터넷에도 연결하지 않습니다. 손쉬운 사용 권한은 2초에 한 번 Dock 배지를 확인하는 데만 씁니다.
+메시지 내용은 읽지 않고, 인터넷에도 연결하지 않습니다. 손쉬운 사용 권한은 2초에 한 번 Dock 배지를 확인하고, Cmd+W를 눌렀을 때 Google Chat 창을 다루는 데만 씁니다. 키 입력은 Google Chat이 맨 앞에 있을 때 Cmd+W 하나만 받습니다.
 
 ## 삭제
 
@@ -93,7 +94,7 @@ cd Chat-bar
 
 ## 확인한 환경
 
-2026-12-29, Chat Bar 1.0, macOS 27.2.1, Chrome 159 기준입니다.
+2026-12-29, Chat Bar 1.1, macOS 27.2.1, Chrome 159 기준입니다.
 
 | 항목 | 결과 |
 |---|---|
@@ -101,5 +102,6 @@ cd Chat-bar
 | Intel Mac | Rosetta에서만 확인, 실제 기기는 미확인 |
 | Google Chat 켜짐, 꺼짐 표시 | 확인 |
 | 안 읽은 메시지 빨간 점 | 확인 |
+| Cmd+W로 숨긴 상태에서 빨간 점 | 미확인 |
 
 Google과 관계없는 개인 프로젝트입니다.
