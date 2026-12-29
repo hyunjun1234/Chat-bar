@@ -19,6 +19,8 @@ namespace ChatBar.Tests
     /// </summary>
     internal static class Tests
     {
+        internal static readonly Stopwatch Clock = Stopwatch.StartNew();
+        private static long openedAt;
         private static int failures;
         private static int unhandled;
         private static bool failOpening;
@@ -56,6 +58,7 @@ namespace ChatBar.Tests
             void Open(Uri uri)
             {
                 opened.Add(uri);
+                openedAt = Clock.ElapsedMilliseconds;
                 if (failOpening) throw new System.ComponentModel.Win32Exception(1155);
             }
             var google = new ChatSite();
@@ -478,8 +481,23 @@ namespace ChatBar.Tests
             Check(opened.Select(u => u.AbsoluteUri).SequenceEqual(new[] { Address("/outside") }), "a blank window that turns into a link goes to the browser");
             await Until(() => window.Popups.Count == 0, seconds: 5);
             Check(window.Popups.Count == 0 && await NoBrowserWindows(window), "and leaves no empty window");
+            Console.WriteLine($"      handed to the browser at {openedAt} ms. Asked of the site: {site.About("/outside")}");
             Check(!site.Asked("/outside"), "without loading the link itself");
             Check(window.State == ChatState.Read, "Chat stays as it was");
+            opened.Clear();
+
+            await Run(window, "window.slow = window.open(''); 0");
+            var slow = await Opened();
+            if (slow != null)
+            {
+                await Until(() => slow.Visible && slow.Core != null, seconds: 5);
+                await Task.Delay(700);
+            }
+            await Run(window, "slow.location = '/outside-later'; 0");
+            await Until(() => opened.Count == 1, seconds: 5);
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Console.WriteLine($"      handed to the browser at {openedAt} ms. Asked of the site: {site.About("/outside-later")}");
+            Check(opened.Count == 1 && window.Popups.Count == 0 && !site.Asked("/outside-later"), "the same for a window that waited before it got its link");
             opened.Clear();
 
             // A window that Chat opens empty and fills in itself still speaks for Chat.
