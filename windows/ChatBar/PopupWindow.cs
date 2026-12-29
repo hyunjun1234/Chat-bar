@@ -103,6 +103,8 @@ namespace ChatBar
         /// <summary>
         /// A window can open empty and get its address afterwards. That address is judged like any
         /// other new window: from Chat, a link to another site belongs in the browser.
+        /// WebView2 may have asked the site for the page already. It says so for cancelling, and it
+        /// does: the request leaves within a few milliseconds either side of this. The page is not shown.
         /// </summary>
         private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
         {

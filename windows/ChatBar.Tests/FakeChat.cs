@@ -33,24 +33,12 @@ namespace ChatBar.Tests
         };
 
         private readonly int port;
-        private readonly List<string> asked = new List<string>();
         private HttpListener? listener;
 
         /// <summary>
         /// Chat sends a visitor without the cookie to the page about it, as Google does with one who is signed out.
         /// </summary>
         public volatile bool SignedOut;
-
-        /// <summary>Some window loaded this path.</summary>
-        public bool Asked(string path)
-        {
-            lock (asked) return asked.Any(line => line.StartsWith(path + " "));
-        }
-
-        public string About(string path)
-        {
-            lock (asked) return string.Join(" | ", asked.Where(line => line.StartsWith(path + " ")).DefaultIfEmpty("never"));
-        }
 
         public FakeChat(int port)
         {
@@ -85,8 +73,6 @@ namespace ChatBar.Tests
         {
             var path = context.Request.Url.AbsolutePath;
             var response = context.Response;
-            var h = context.Request.Headers;
-            lock (asked) asked.Add($"{path} at {Tests.Clock.ElapsedMilliseconds} ms dest={h["Sec-Fetch-Dest"]} mode={h["Sec-Fetch-Mode"]} site={h["Sec-Fetch-Site"]} user={h["Sec-Fetch-User"]} purpose={h["Sec-Purpose"]}{h["Purpose"]} referer={h["Referer"]}");
             if (path == "/session" || path == "/passkey") response.AddHeader("Set-Cookie", "session=1; Path=/");
             var away = path == "/session" ? "/chat" : path == "/chat" && SignedOut && context.Request.Cookies["session"] == null ? "/landing" : null;
             if (away != null)
