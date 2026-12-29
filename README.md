@@ -102,6 +102,6 @@ cd Chat-bar
 | Intel Mac | Rosetta에서만 확인, 실제 기기는 미확인 |
 | Google Chat 켜짐, 꺼짐 표시 | 확인 |
 | 안 읽은 메시지 빨간 점 | 확인 |
-| Cmd+W로 숨긴 상태에서 빨간 점 | 미확인 |
+| Cmd+W로 숨긴 상태에서 빨간 점 | 확인 |
 
 Google과 관계없는 개인 프로젝트입니다.
