@@ -2,3 +2,6 @@
 *.app/
 *.dmg
 .DS_Store
+bin/
+obj/
+windows/ChatBarSetup.exe

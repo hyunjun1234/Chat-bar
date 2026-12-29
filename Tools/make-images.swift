@@ -1,4 +1,4 @@
-// Draws AppIcon.icns and the README images. Run from the repository root:
+// Draws AppIcon.icns, windows/ChatBar/ChatBar.ico and the README images. Run from the repository root:
 //   swiftc Sources/ChatBar/ChatState.swift Sources/ChatBar/StatusIcon.swift Tools/make-images.swift -o .build/make-images && .build/make-images
 import AppKit
 
@@ -17,6 +17,8 @@ struct MakeImages {
         let iconutil = try Process.run(URL(fileURLWithPath: "/usr/bin/iconutil"),
                                        arguments: ["-c", "icns", iconset.path, "-o", "AppIcon.icns"])
         iconutil.waitUntilExit()
+
+        try ico(sizes: [16, 20, 24, 32, 40, 48, 64, 256]).write(to: URL(fileURLWithPath: "windows/ChatBar/ChatBar.ico"))
 
         try write(256, 256, to: URL(fileURLWithPath: "images/icon.png")) { appIcon(side: 256) }
         let states: [(ChatState, String)] = [(.read, "read"), (.unread, "unread"), (.offline, "offline"), (.needsPermission, "permission")]
@@ -83,7 +85,49 @@ struct MakeImages {
         statusIcon(for: .unread).draw(in: NSRect(x: x, y: bar.midY - 33, width: 66, height: 66))
     }
 
+    /// A Windows icon file: bitmaps for the small sizes, which .NET cannot read as PNG, and a PNG for 256.
+    static func ico(sizes: [Int]) -> Data {
+        func little<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        var directory = little(UInt16(0)) + little(UInt16(1)) + little(UInt16(sizes.count))
+        var images = Data()
+        for size in sizes {
+            // The macOS icon has a wide margin. Windows icons fill their square.
+            let rep = render(size, size) {
+                let zoom = NSAffineTransform()
+                zoom.scale(by: 1024 / 840)
+                zoom.translateX(by: -92 * CGFloat(size) / 1024, yBy: -92 * CGFloat(size) / 1024)
+                zoom.concat()
+                appIcon(side: CGFloat(size))
+            }
+            var image = Data()
+            if size == 256 {
+                image = rep.representation(using: .png, properties: [:])!
+            } else {
+                image += little(UInt32(40)) + little(Int32(size)) + little(Int32(size * 2)) + little(UInt16(1)) + little(UInt16(32))
+                image += Data(count: 24)
+                for y in (0..<size).reversed() {
+                    for x in 0..<size {
+                        let pixel = rep.bitmapData! + y * rep.bytesPerRow + x * 4
+                        let alpha = Int(pixel[3])
+                        let plain = (0..<3).map { alpha == 0 ? 0 : UInt8(min(255, Int(pixel[$0]) * 255 / alpha)) }
+                        image += [plain[2], plain[1], plain[0], pixel[3]]
+                    }
+                }
+                image += Data(count: (size + 31) / 32 * 4 * size)
+            }
+            let side = UInt8(size % 256)
+            directory += [side, side, 0, 0] + little(UInt16(1)) + little(UInt16(32))
+            directory += little(UInt32(image.count)) + little(UInt32(6 + 16 * sizes.count + images.count))
+            images += image
+        }
+        return directory + images
+    }
+
     static func write(_ width: Int, _ height: Int, to url: URL, draw: () -> Void) throws {
+        try render(width, height, draw: draw).representation(using: .png, properties: [:])!.write(to: url)
+    }
+
+    static func render(_ width: Int, _ height: Int, draw: () -> Void) -> NSBitmapImageRep {
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -91,6 +135,6 @@ struct MakeImages {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         draw()
         NSGraphicsContext.restoreGraphicsState()
-        try rep.representation(using: .png, properties: [:])!.write(to: url)
+        return rep
     }
 }
