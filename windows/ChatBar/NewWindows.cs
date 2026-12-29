@@ -25,6 +25,8 @@ namespace ChatBar
         public static Opens Decide(ChatSite site, bool fromChat, Uri? target)
         {
             if (target == null || target.AbsoluteUri == "about:blank") return Opens.Inside;
+            // A file that the page itself has just made, such as a preview.
+            if (target.Scheme == "blob") return Opens.Inside;
             var web = target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps;
             if (web && (!fromChat || site.IsChatPage(target) || site.IsSignIn(target))) return Opens.Inside;
             return web || target.Scheme == Uri.UriSchemeMailto ? Opens.Browser : Opens.Nowhere;

@@ -95,7 +95,7 @@ defaults write com.local.chatbar targetBundleID "$(mdls -raw -name kMDItemCFBund
 Google Chat이 Chat Bar 창 안에서 열립니다. Chrome이나 Google Chat 앱은 없어도 됩니다.
 
 1. `ChatBarSetup.exe`를 실행합니다. 서명하지 않은 프로그램이라 **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누른 다음 **실행**을 누릅니다. 관리자 권한은 필요 없습니다.
-2. Chat Bar 창에서 Google 계정으로 로그인합니다. 한 번만 하면 됩니다.
+2. Chat Bar 창에서 Google 계정으로 로그인합니다. 한 번만 하면 됩니다. 로그인 창이 따로 열리면 거기서 로그인하세요. 끝나면 그 창은 닫히고 Chat Bar에 Google Chat이 뜹니다.
 3. Windows 11은 새 아이콘을 `^` 안에 숨깁니다. **설정 > 개인 설정 > 작업 표시줄 > 기타 시스템 트레이 아이콘**에서 Chat Bar를 켭니다.
 
 ### 사용법
@@ -108,10 +108,14 @@ Google Chat이 Chat Bar 창 안에서 열립니다. Chrome이나 Google Chat 앱
 
 - **새 메시지 팝업**: 보낸 사람과 내용이 화면 오른쪽 아래에 뜹니다. 누르면 Google Chat 창이 열립니다.
 - **왼쪽 클릭**: Google Chat 창을 엽니다.
-- **오른쪽 클릭**: 메뉴를 엽니다. PC를 켤 때마다 자동으로 띄우려면 **Windows 시작 시 자동 실행**을 켜세요.
+- **오른쪽 클릭**: 메뉴를 엽니다. PC를 켤 때마다 자동으로 띄우려면 **Windows 시작 시 자동 실행**을 켜세요. 창이 Google Chat이 아닌 페이지에 머물러 있으면 **새로 고침**을 누르세요.
 - **Ctrl+W, Alt+F4, X 버튼**: 창만 숨깁니다. 숨긴 동안에도 빨간 점과 팝업이 뜹니다. 완전히 끄려면 오른쪽 클릭 메뉴에서 **종료**를 누르세요.
 
 ### 문제 해결
+
+#### 로그인했는데 아이콘이 회색이에요
+
+1.2는 로그인 창을 Chat Bar 밖에 띄워서 로그인한 뒤에도 회색으로 남았습니다. [최신 버전](https://github.com/hyunjun1234/Chat-bar/releases/latest/download/ChatBarSetup.exe)을 설치하세요. 그래도 회색이면 오른쪽 클릭 메뉴에서 **새로 고침**을 누르세요.
 
 #### 팝업이 안 떠요
 
@@ -120,7 +124,7 @@ Google Chat이 Chat Bar 창 안에서 열립니다. Chrome이나 Google Chat 앱
 
 #### 메시지가 왔는데 빨간 점이 안 떠요
 
-`%LOCALAPPDATA%\ChatBar\log.txt`를 [이슈](https://github.com/hyunjun1234/Chat-bar/issues)에 올려 주세요. 상태가 바뀐 시각과 이유만 있고 이름이나 메시지 내용은 없습니다.
+`%LOCALAPPDATA%\ChatBar\log.txt`를 [이슈](https://github.com/hyunjun1234/Chat-bar/issues)에 올려 주세요. 상태가 바뀐 시각과 로그인하면서 거친 사이트 주소(예: `accounts.google.com`)가 적혀 있고, 이름이나 메시지 내용은 없습니다.
 
 ### 개인정보
 
@@ -157,7 +161,7 @@ dotnet build ChatBar -c Release
 
 ## 확인한 환경
 
-2026-12-29 기준입니다. Mac은 Chat Bar 1.1, macOS 27.2.1, Chrome 159이고 Windows는 Chat Bar 1.2, WebView2 158과 159입니다.
+Mac은 2026-12-29, Chat Bar 1.1, macOS 27.2.1, Chrome 159 기준입니다. Windows는 2026-12-30, Chat Bar 1.2.1, WebView2 158과 159 기준입니다.
 
 | Mac | 결과 |
 |---|---|
@@ -173,7 +177,9 @@ dotnet build ChatBar -c Release
 | Windows 11 (ARM) | 확인, Ctrl+W와 마우스 클릭은 미확인 |
 | Windows 10 | 미확인 |
 | 설치, 업데이트, 삭제 | 확인 |
-| Google 로그인 화면 | 열리는 것까지 확인, 로그인은 미확인 |
+| Google 로그인 | Windows PC 1대에서 1.2로 로그인됨. 1.2.1의 로그인 창은 실제 계정으로 미확인 |
+| Google 소개 페이지의 로그인 링크 | Chat Bar 창으로 열리는 것까지 확인 |
+| 로그인 창에서 로그인한 뒤 본 창이 Google Chat으로 이동 | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 빨간 점, 팝업, Ctrl+W | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 팝업을 누르면 그 대화로 이동 | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 설치 경고 창과 Windows 설정의 메뉴 이름 | 미확인 |

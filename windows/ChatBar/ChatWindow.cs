@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -26,12 +27,19 @@ namespace ChatBar
         private WebView2? webView;
         private bool pageLoaded;
         private bool quitting;
+        private bool restarting;
+        private bool closingPopups;
 
         public ChatWindow(ChatSite site, string dataFolder, Action<Uri> openExternal, int retryMilliseconds)
         {
             this.site = site;
             this.dataFolder = dataFolder;
-            this.openExternal = openExternal;
+            // A PC with no program for a link must not take Chat Bar down with it.
+            this.openExternal = uri =>
+            {
+                try { openExternal(uri); }
+                catch (Exception error) { Log.Write($"link not opened: {error.GetType().Name}"); }
+            };
 
             Text = "Chat Bar";
             using (var icon = Resource("ChatBar.ico")) Icon = new Icon(icon);
@@ -98,7 +106,13 @@ namespace ChatBar
         }
 
         /// <summary>Back to Chat from wherever the window ended up.</summary>
-        public void Reload() => Core?.Navigate(site.Start.AbsoluteUri);
+        public void Reload()
+        {
+            if (restarting) return;
+            // The browser part can be gone for a moment before its restart begins.
+            try { Core?.Navigate(site.Start.AbsoluteUri); }
+            catch (Exception error) when (error is InvalidOperationException || error is COMException) { Log.Write($"not reloaded: {error.GetType().Name}"); }
+        }
 
         public void HideWindow()
         {
@@ -199,7 +213,10 @@ namespace ChatBar
         private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
             var opener = (CoreWebView2)sender!;
-            var fromChat = Uri.TryCreate(opener.Source, UriKind.Absolute, out var asking) && site.IsChatPage(asking);
+            var asker = popups.FirstOrDefault(window => window.Core == opener);
+            Uri.TryCreate(opener.Source, UriKind.Absolute, out var asking);
+            // A window that Chat opened empty and filled in itself has no address, and still speaks for Chat.
+            var fromChat = asker != null && !asker.HasAddress ? asker.FromChat : asking != null && site.IsChatPage(asking);
             Uri.TryCreate(e.Uri, UriKind.Absolute, out var target);
             var opens = target == null && !string.IsNullOrEmpty(e.Uri) ? Opens.Nowhere : NewWindows.Decide(site, fromChat, target);
             // Only pages on the way to signing in are named: a link in a message is nobody's business.
@@ -211,18 +228,18 @@ namespace ChatBar
                 return;
             }
 
+            var popup = new PopupWindow(site, openExternal, fromChat, target, Icon, e.WindowFeatures);
+            popup.ReachedChat += OnPopupReachedChat;
+            popup.FormClosed += (_, _) => OnPopupClosed(popup);
+            // Listed before it is ready, so that quitting or a restart closes it all the same.
+            popups.Add(popup);
             // The page that asked waits until the window exists, and then gets it as the one it opened.
             var deferral = e.GetDeferral();
-            PopupWindow? popup = null;
             try
             {
-                popup = new PopupWindow(site, openExternal, fromChat, Icon, e.WindowFeatures);
                 // It has to come from the same environment as the page that asked, and must not load anything itself.
                 var core = await popup.LoadAsync(opener.Environment, OnNewWindowRequested);
-                if (quitting || IsDisposed) throw new OperationCanceledException();
-                popup.ReachedChat += OnPopupReachedChat;
-                popup.FormClosed += (_, _) => popups.Remove(popup);
-                popups.Add(popup);
+                if (quitting || IsDisposed || popup.IsDisposed || !IsOpen(opener)) throw new OperationCanceledException();
                 e.NewWindow = core;
                 e.Handled = true;
                 popup.Show();
@@ -231,14 +248,19 @@ namespace ChatBar
             catch (Exception error)
             {
                 Log.Write($"window not opened: {error.GetType().Name}");
-                e.Handled = true;
-                popup?.Dispose();
+                popups.Remove(popup);
+                popup.Dispose();
+                // The page that asked may be gone by now, and then there is nobody left to tell.
+                try { e.Handled = true; } catch (Exception) { }
             }
             finally
             {
-                deferral.Complete();
+                try { deferral.Complete(); } catch (Exception) { }
             }
         }
+
+        /// <summary>The main window's page or one of the open windows, and not one that has closed since.</summary>
+        private bool IsOpen(CoreWebView2 core) => !restarting && (core == Core || popups.Any(window => window.Core == core));
 
         /// <summary>
         /// Signing in ended in a window of its own. The main window is still on the page it was
@@ -246,16 +268,36 @@ namespace ChatBar
         /// </summary>
         private void OnPopupReachedChat(PopupWindow popup)
         {
-            if (popup.FromChat || State != ChatState.Offline) return;
+            if (State != ChatState.Offline || restarting) return;
             Log.Write("signed in from a window");
-            popup.CloseSoon();
             Reload();
+            // A second Chat window stays. Windows opened on the way to signing in have done their work.
+            if (popup.FromChat) return;
+            foreach (var window in popups.ToArray())
+                if (!window.FromChat) window.Dismiss();
             ShowWindow();
+        }
+
+        /// <summary>
+        /// After the password Google asks about passkeys and recovery. Someone who closes the window
+        /// there has signed in, and the main window is still on the page it was left on.
+        /// </summary>
+        private void OnPopupClosed(PopupWindow popup)
+        {
+            popups.Remove(popup);
+            if (quitting || restarting || closingPopups || popup.Dismissed || popup.FromChat || !popup.SawSignIn) return;
+            if (State != ChatState.Offline || !pageLoaded) return;
+            // A sign-in page in the main window may be half filled in. Leave that one alone.
+            if (!Uri.TryCreate(Core?.Source, UriKind.Absolute, out var page) || site.IsSignIn(page)) return;
+            Log.Write("sign-in window closed");
+            Reload();
         }
 
         private void ClosePopups()
         {
-            foreach (var popup in popups.ToArray()) popup.Close();
+            closingPopups = true;
+            try { foreach (var popup in popups.ToArray()) popup.Close(); }
+            finally { closingPopups = false; }
         }
 
         private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
@@ -268,12 +310,14 @@ namespace ChatBar
                     break;
                 case CoreWebView2ProcessFailedKind.BrowserProcessExited:
                     // The control is dead now. Replace it once this event has returned.
+                    restarting = true;
                     BeginInvoke(new Action(async () =>
                     {
                         pageLoaded = false;
                         UpdateState();
                         ClosePopups();
                         if (webView != null) { Controls.Remove(webView); webView.Dispose(); webView = null; }
+                        restarting = false;
                         try { await LoadAsync(); }
                         catch (Exception error) { Log.Write($"restart failed: {error.GetType().Name}"); }
                     }));

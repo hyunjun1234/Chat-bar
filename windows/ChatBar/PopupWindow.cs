@@ -16,30 +16,42 @@ namespace ChatBar
         private readonly ChatSite site;
         private readonly Action<Uri> openExternal;
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
-        private bool hasAddress;
 
         /// <param name="fromChat">Chat opened it, and not a page on the way to signing in.</param>
-        public PopupWindow(ChatSite site, Action<Uri> openExternal, bool fromChat, Icon icon, CoreWebView2WindowFeatures features)
+        /// <param name="target">The address it was asked for, or null when that comes later.</param>
+        public PopupWindow(ChatSite site, Action<Uri> openExternal, bool fromChat, Uri? target, Icon icon, CoreWebView2WindowFeatures features)
         {
             this.site = site;
             this.openExternal = openExternal;
             FromChat = fromChat;
+            HasAddress = target != null && target.AbsoluteUri != "about:blank";
 
             Text = "Chat Bar";
             Icon = icon;
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.CenterScreen;
-            var scale = DeviceDpi / 96f;
+            var scale = DeviceDpi / 96.0;
             var screen = Screen.PrimaryScreen.WorkingArea;
-            var asked = features.HasSize ? new Size((int)features.Width, (int)features.Height) : new Size(1000, 720);
+            // A page may ask for any size, from nothing up to the largest number there is.
+            int Fit(uint asked, int usual, int least, int most) =>
+                (int)Math.Max(least, Math.Min((features.HasSize && asked > 0 ? (double)asked : usual) * scale, most));
             MinimumSize = new Size((int)(360 * scale), (int)(300 * scale));
             ClientSize = new Size(
-                Math.Min((int)(asked.Width * scale), screen.Width - 40),
-                Math.Min((int)(asked.Height * scale), screen.Height - 80));
+                Fit(features.Width, 1000, MinimumSize.Width, screen.Width - 40),
+                Fit(features.Height, 720, MinimumSize.Height, screen.Height - 80));
             Controls.Add(view);
         }
 
         public bool FromChat { get; }
+
+        /// <summary>False for a window that opened empty and has not been sent anywhere yet.</summary>
+        public bool HasAddress { get; private set; }
+
+        /// <summary>It has shown one of Google's account pages, so someone may have signed in here.</summary>
+        public bool SawSignIn { get; private set; }
+
+        /// <summary>The main window has taken over and closed this one.</summary>
+        public bool Dismissed { get; private set; }
 
         /// <summary>Chat is on screen in this window.</summary>
         public event Action<PopupWindow>? ReachedChat;
@@ -75,6 +87,12 @@ namespace ChatBar
             BeginInvoke(new Action(Close));
         }
 
+        public void Dismiss()
+        {
+            Dismissed = true;
+            CloseSoon();
+        }
+
         private void OnKeyDown(object? sender, KeyEventArgs e)
         {
             if (e.KeyData != (Keys.Control | Keys.W)) return;
@@ -88,8 +106,8 @@ namespace ChatBar
         /// </summary>
         private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
         {
-            if (hasAddress || !Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || target.AbsoluteUri == "about:blank") return;
-            hasAddress = true;
+            if (HasAddress || !Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || target.AbsoluteUri == "about:blank") return;
+            HasAddress = true;
             var opens = NewWindows.Decide(site, FromChat, target);
             if (opens == Opens.Inside) return;
             e.Cancel = true;
@@ -100,9 +118,12 @@ namespace ChatBar
 
         private void OnContentLoading(object? sender, CoreWebView2ContentLoadingEventArgs e)
         {
-            if (e.IsErrorPage || !Uri.TryCreate(Core?.Source, UriKind.Absolute, out var page)) return;
-            Log.Write($"window page: {Log.Place(page)}");
-            if (site.IsChatPage(page)) ReachedChat?.Invoke(this);
+            if (Dismissed || e.IsErrorPage || !Uri.TryCreate(Core?.Source, UriKind.Absolute, out var page)) return;
+            var chat = site.IsChatPage(page);
+            if (site.IsSignIn(page)) SawSignIn = true;
+            // Of a window that Chat opened, only Chat and account pages are named.
+            if (!FromChat || chat || site.IsSignIn(page)) Log.Write($"window page: {Log.Place(page)}");
+            if (chat) ReachedChat?.Invoke(this);
         }
 
         private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
