@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, signin-fix]
     paths: ['windows/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 

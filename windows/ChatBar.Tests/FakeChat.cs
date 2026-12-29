@@ -1,20 +1,35 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
 
 namespace ChatBar.Tests
 {
-    /// <summary>A local page that behaves like Google Chat, and the addresses that go with it.</summary>
+    /// <summary>
+    /// A local site that behaves like Google Chat, and the addresses that go with it.
+    /// /chat is Chat and /signin is Google's sign-in. Every other path stands for another site:
+    /// /landing for Google's page about Chat, /sso for a school or company sign-in.
+    /// </summary>
     internal sealed class FakeChat : ChatSite, IDisposable
     {
         private const string ReadIcon = "/chat_2026_logo_favicon_no_dot_16px.png";
         private const string Page = @"<!doctype html><meta charset=utf-8><title>Google Chat</title>
 <link rel=icon href='" + ReadIcon + @"'><h1>Fake chat</h1><iframe src='/chat/frame'></iframe>
 <script>navigator.serviceWorker.register('/sw.js')</script>";
+
+        private static readonly Dictionary<string, string> Pages = new Dictionary<string, string>
+        {
+            ["/chat"] = Page,
+            ["/landing"] = "<a id=login target=_blank href='/signin'>로그인</a> <a id=help target=_blank href='/help'>도움말</a>",
+            ["/signin"] = @"<a id=next href='/chat'>다음</a> <button id=sso onclick=""window.open('/sso')"">학교 계정</button>
+<script>addEventListener('message', e => { if (e.data === 'signed in') location.href = '/chat'; })</script>",
+            ["/sso"] = @"<button id=done onclick=""opener.postMessage('signed in', '*'); close()"">로그인</button>",
+        };
 
         private readonly int port;
         private HttpListener? listener;
@@ -27,8 +42,10 @@ namespace ChatBar.Tests
 
         public override Uri Start => new Uri($"http://localhost:{port}/chat");
         public override string[] NotificationOrigins => new[] { $"http://localhost:{port}" };
-        public override bool IsChatPage(Uri uri) => OpensInApp(uri) && uri.AbsolutePath.StartsWith("/chat");
-        public override bool OpensInApp(Uri uri) => uri.IsLoopback && uri.Port == port;
+        public override bool IsChatPage(Uri uri) => IsHere(uri) && uri.AbsolutePath.StartsWith("/chat");
+        public override bool OpensInApp(Uri uri) => IsChatPage(uri) || (IsHere(uri) && uri.AbsolutePath == "/signin");
+
+        private bool IsHere(Uri uri) => uri.IsLoopback && uri.Port == port;
 
         public void Listen()
         {
@@ -74,7 +91,8 @@ namespace ChatBar.Tests
             else
             {
                 response.ContentType = "text/html; charset=utf-8";
-                body = Encoding.UTF8.GetBytes(path == "/chat" ? Page : $"<!doctype html><title>{path}</title>{path}");
+                body = Encoding.UTF8.GetBytes(Pages.TryGetValue(path, out var page) ? page : path);
+                if (path != "/chat") body = Encoding.UTF8.GetBytes($"<!doctype html><meta charset=utf-8><title>{path}</title>").Concat(body).ToArray();
             }
             try { response.Close(body, willBlock: false); } catch (HttpListenerException) { }
         }

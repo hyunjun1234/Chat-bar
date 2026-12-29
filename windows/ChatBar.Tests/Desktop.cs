@@ -41,6 +41,20 @@ namespace ChatBar.Tests
             ClickAt((rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2);
         }
 
+        /// <summary>Windows that WebView2 opened by itself, outside Chat Bar.</summary>
+        public static int BrowserWindows(ChatWindow window)
+        {
+            var browser = window.Core!.BrowserProcessId;
+            var count = 0;
+            EnumWindows((handle, _) =>
+            {
+                GetWindowThreadProcessId(handle, out var process);
+                if (process == browser && IsWindowVisible(handle)) count++;
+                return true;
+            }, IntPtr.Zero);
+            return count;
+        }
+
         public static int PopupCount() => ToastNotificationManager.History.GetHistory(Popups.AppId).Count;
 
         /// <summary>Windows shows it in the bottom right corner.</summary>
@@ -63,6 +77,11 @@ namespace ChatBar.Tests
         [StructLayout(LayoutKind.Sequential)]
         private struct Rect { public int Left, Top, Right, Bottom; }
 
+        private delegate bool EachWindow(IntPtr handle, IntPtr state);
+
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr state);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint process);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] private static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);

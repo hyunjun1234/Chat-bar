@@ -1,6 +1,7 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -51,6 +52,9 @@ namespace ChatBar
         public event Action<ChatNotification>? Notified;
 
         internal CoreWebView2? Core => webView?.CoreWebView2;
+
+        /// <summary>Windows that pages opened and that Chat Bar hosts.</summary>
+        internal IReadOnlyList<PopupWindow> Popups { get; } = new List<PopupWindow>();
 
         /// <summary>Loads Google Chat. Works while the window is hidden.</summary>
         public async Task LoadAsync()
@@ -252,6 +256,11 @@ namespace ChatBar
             try { File.WriteAllText(BoundsFile, FormattableString.Invariant($"{b.X},{b.Y},{b.Width},{b.Height},{maximized}")); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
+    }
+
+    internal sealed class PopupWindow : Form
+    {
+        internal CoreWebView2? Core => null;
     }
 
     internal sealed class ChatNotification

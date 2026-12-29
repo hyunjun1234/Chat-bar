@@ -31,7 +31,7 @@ namespace ChatBar.Tests
 
             new Thread(() =>
             {
-                Thread.Sleep(90_000);
+                Thread.Sleep(150_000);
                 Console.WriteLine("FAIL  timed out");
                 Console.WriteLine($"process {RuntimeInformation.ProcessArchitecture}, Windows {RuntimeInformation.OSArchitecture}");
                 try { Console.WriteLine(File.ReadAllText(Path.Combine(folder, "log.txt"))); } catch (IOException e) { Console.WriteLine(e.Message); }
@@ -196,6 +196,8 @@ namespace ChatBar.Tests
             window.Core!.Navigate(site.Start.AbsoluteUri);
             await Expect(app, ChatState.Read, "a new page starts as read");
 
+            await SigningIn(app, site, opened);
+
             site.Dispose();
             window.Core!.Reload();
             await Expect(app, ChatState.Offline, "server gone");
@@ -206,6 +208,93 @@ namespace ChatBar.Tests
             await Expect(app, ChatState.Offline, "browser process killed");
             await Expect(app, ChatState.Read, "restarts the browser process");
         }
+
+        /// <summary>Sign-in pages open windows. Whatever they open, the main window has to end up on Chat.</summary>
+        private static async Task SigningIn(TrayApp app, FakeChat site, List<Uri> opened)
+        {
+            var window = app.Window;
+            string Address(string path) => new Uri(site.Start, path).AbsoluteUri;
+            async Task SignedOutAt(string path)
+            {
+                window.Core!.Navigate(Address(path));
+                await Until(() => window.State == ChatState.Offline && Where(window.Core) == path, seconds: 5);
+            }
+            opened.Clear();
+
+            // Google's page about Chat: its sign-in link opens a new window.
+            await SignedOutAt("/landing");
+            Check(window.State == ChatState.Offline, "a page about Chat is offline");
+            await Run(window, "document.querySelector('#login').click()");
+            await Until(() => Where(window.Core) == "/signin", seconds: 5);
+            Check(Where(window.Core) == "/signin", "a sign-in link that opens a new window loads in the main window");
+            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and opens no other window");
+            await Run(window, "document.querySelector('#next').click()");
+            await Until(() => window.State == ChatState.Read, seconds: 5);
+            Check(window.State == ChatState.Read, "signing in there turns the icon green");
+
+            // A school or company account: the sign-in page opens another site, which reports back.
+            await SignedOutAt("/signin");
+            await Run(window, "document.querySelector('#sso').click()");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            Check(window.Popups.Count == 1 && opened.Count == 0, "a sign-in window on another site stays in Chat Bar");
+            if (window.Popups.Count == 1)
+            {
+                var popup = window.Popups[0];
+                await Until(() => Where(popup.Core) == "/sso", seconds: 5);
+                await popup.Core!.ExecuteScriptAsync("document.querySelector('#done').click()");
+            }
+            await Until(() => window.State == ChatState.Read, seconds: 5);
+            Check(window.State == ChatState.Read, "it can report back to the page that opened it");
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and close itself");
+
+            // Sign-in that ends inside the window it opened.
+            await SignedOutAt("/signin");
+            await Run(window, "window.open('/sso'); 0");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            if (window.Popups.Count == 1)
+            {
+                var popup = window.Popups[0];
+                await Until(() => Where(popup.Core) == "/sso", seconds: 5);
+                await popup.Core!.ExecuteScriptAsync("location.href = '/chat'");
+            }
+            await Until(() => window.State == ChatState.Read, seconds: 5);
+            Check(window.State == ChatState.Read, "signing in inside another window brings the main window to Chat");
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Check(window.Popups.Count == 0, "and closes that window");
+            Check(opened.Count == 0, "nothing went to the browser while signing in");
+
+            // Signed in: windows that Chat needs stay inside, links still leave.
+            window.Core!.Navigate(Address("/chat"));
+            await Until(() => window.State == ChatState.Read && Where(window.Core) == "/chat", seconds: 5);
+            await Run(window, "window.account = window.open('/signin'); 0");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            Check(window.Popups.Count == 1 && opened.Count == 0, "an account window opens inside Chat Bar");
+            if (window.Popups.Count == 1)
+            {
+                var popup = window.Popups[0];
+                await Until(() => Where(popup.Core) == "/signin", seconds: 5);
+                Check(await popup.Core!.ExecuteScriptAsync("opener !== null") == "true", "and can talk to Chat");
+                await popup.Core.ExecuteScriptAsync("document.querySelector('#next').click()");
+                await Until(() => Where(popup.Core) == "/chat", seconds: 5);
+                await Task.Delay(500);
+                Check(window.Popups.Count == 1 && Where(window.Core) == "/chat", "a second Chat window stays open");
+            }
+            await Run(window, "account.close()");
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Check(window.Popups.Count == 0, "Chat can close the window it opened");
+
+            await Run(window, "const later = window.open(''); later.location = 'https://example.com/later'; 0");
+            await Until(() => opened.Count == 1, seconds: 5);
+            Check(opened.Select(u => u.AbsoluteUri).SequenceEqual(new[] { "https://example.com/later" }), "a blank window that turns into a link goes to the browser");
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and leaves no empty window");
+            Check(window.State == ChatState.Read, "Chat stays as it was");
+            opened.Clear();
+        }
+
+        private static string Where(CoreWebView2? core) =>
+            Uri.TryCreate(core?.Source, UriKind.Absolute, out var uri) ? uri.AbsolutePath : "";
 
         private static async Task CaptureStates(ChatWindow window, string images)
         {
