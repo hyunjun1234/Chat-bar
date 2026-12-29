@@ -21,7 +21,6 @@ macOS 14 이상이 필요합니다. Google Chat은 Chrome에서 앱으로 설치
 2. Chat Bar를 실행합니다. Apple 공증을 받지 않은 앱이라 처음에는 열리지 않습니다. 경고 창에서 **완료**를 누릅니다.
 3. **시스템 설정 > 개인정보 보호 및 보안**을 열고 맨 아래에서 **그래도 열기**를 누릅니다.
 4. **시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용**에서 Chat Bar를 켭니다.
-5. **시스템 설정 > 알림 > Google Chat**에서 **알림 허용**과 **응용 프로그램 아이콘에 배지 표시**를 켭니다. 목록에 Google Chat이 없으면 새 메시지가 올 때 뜨는 알림 요청을 허용하면 됩니다.
 
 2번과 3번은 터미널 명령 한 줄로 대신할 수 있습니다.
 
@@ -52,7 +51,7 @@ xattr -dr com.apple.quarantine "/Applications/Chat Bar.app" && open "/Applicatio
 
 Dock의 Google Chat 아이콘에 빨간 배지가 있는지 보세요. Chat Bar는 이 배지를 보고 빨간 점을 띄웁니다.
 
-- Dock에도 배지가 없으면 설치 5번의 알림 설정을 확인하세요. Chrome 152부터는 이 설정이 꺼져 있으면 [배지가 뜨지 않습니다](https://developer.chrome.com/blog/notification-attribution-macos).
+- Dock에도 배지가 없으면 **시스템 설정 > 알림**을 여세요. 목록에 Google Chat이 있으면 **알림 허용**과 **응용 프로그램 아이콘에 배지 표시**를 켭니다. [꺼져 있으면 배지가 뜨지 않습니다](https://developer.chrome.com/blog/notification-attribution-macos).
 - Dock에만 배지가 있으면 설치 4번의 손쉬운 사용 권한을 껐다가 다시 켜세요.
 
 ### 새 버전을 설치했더니 느낌표가 떠요
@@ -101,6 +100,6 @@ cd Chat-bar
 | Apple 실리콘 Mac | 확인 |
 | Intel Mac | Rosetta에서만 확인, 실제 기기는 미확인 |
 | Google Chat 켜짐, 꺼짐 표시 | 확인 |
-| 빨간 점 표시 | 시험용 앱의 Dock 배지로 확인, 실제 Google Chat 메시지로는 미확인 |
+| 안 읽은 메시지 빨간 점 | 확인 |
 
 Google과 관계없는 개인 프로젝트입니다.
