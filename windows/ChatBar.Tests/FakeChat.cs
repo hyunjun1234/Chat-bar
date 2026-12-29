@@ -28,7 +28,7 @@ namespace ChatBar.Tests
             ["/landing"] = "<a id=login target=_blank href='/signin'>로그인</a> <a id=help target=_blank href='/help'>도움말</a>",
             ["/signin"] = @"<a id=next href='/chat'>다음</a> <button id=sso onclick=""window.open('/sso')"">학교 계정</button>
 <script>addEventListener('message', e => { if (e.data === 'signed in') location.href = '/chat'; })</script>",
-            ["/sso"] = @"<button id=done onclick=""opener.postMessage('signed in', '*'); close()"">로그인</button>",
+            ["/sso"] = @"<button id=done onclick=""opener.postMessage('signed in', '*'); window.close()"">로그인</button>",
         };
 
         private readonly int port;

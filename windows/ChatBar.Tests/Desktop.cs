@@ -1,8 +1,10 @@
 using Microsoft.Win32;
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using Windows.UI.Notifications;
 
@@ -42,17 +44,24 @@ namespace ChatBar.Tests
         }
 
         /// <summary>Windows that WebView2 opened by itself, outside Chat Bar.</summary>
-        public static int BrowserWindows(ChatWindow window)
+        public static int BrowserWindows(ChatWindow window) => BrowserWindowNames(window).Count;
+
+        public static List<string> BrowserWindowNames(ChatWindow window)
         {
             var browser = window.Core!.BrowserProcessId;
-            var count = 0;
+            var names = new List<string>();
             EnumWindows((handle, _) =>
             {
                 GetWindowThreadProcessId(handle, out var process);
-                if (process == browser && IsWindowVisible(handle)) count++;
+                if (process != browser || !IsWindowVisible(handle)) return true;
+                var kind = new StringBuilder(100);
+                var title = new StringBuilder(100);
+                GetClassName(handle, kind, kind.Capacity);
+                GetWindowText(handle, title, title.Capacity);
+                names.Add($"{kind} \"{title}\"");
                 return true;
             }, IntPtr.Zero);
-            return count;
+            return names;
         }
 
         public static int PopupCount() => ToastNotificationManager.History.GetHistory(Popups.AppId).Count;
@@ -82,6 +91,8 @@ namespace ChatBar.Tests
         [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr state);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint process);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr handle, StringBuilder name, int length);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr handle, StringBuilder text, int length);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] private static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);

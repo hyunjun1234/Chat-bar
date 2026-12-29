@@ -244,7 +244,8 @@ namespace ChatBar.Tests
             window.Close();
             await Run(window, "document.querySelector('#login').click()");
             await Until(() => window.Popups.Count == 1, seconds: 5);
-            Check(window.Popups.Count == 1 && Desktop.BrowserWindows(window) == 0, "a sign-in link that opens a new window opens one of Chat Bar's own");
+            Check(window.Popups.Count == 1, "a sign-in link that opens a new window opens one of Chat Bar's own");
+            Check(await NoBrowserWindows(window), "and none that WebView2 made by itself");
             if (window.Popups.Count == 1)
             {
                 var popup = window.Popups[0];
@@ -271,7 +272,7 @@ namespace ChatBar.Tests
             await Until(() => window.State == ChatState.Read, seconds: 5);
             Check(window.State == ChatState.Read, "it can report back to the page that opened it");
             await Until(() => window.Popups.Count == 0, seconds: 5);
-            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and close itself");
+            Check(window.Popups.Count == 0 && await NoBrowserWindows(window), "and close itself");
 
             // Sign-in that ends inside the window it opened.
             await SignedOutAt("/signin");
@@ -313,7 +314,7 @@ namespace ChatBar.Tests
             await Until(() => opened.Count == 1, seconds: 5);
             Check(opened.Select(u => u.AbsoluteUri).SequenceEqual(new[] { "https://example.com/later" }), "a blank window that turns into a link goes to the browser");
             await Until(() => window.Popups.Count == 0, seconds: 5);
-            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and leaves no empty window");
+            Check(window.Popups.Count == 0 && await NoBrowserWindows(window), "and leaves no empty window");
             Check(window.State == ChatState.Read, "Chat stays as it was");
             opened.Clear();
         }
@@ -358,6 +359,14 @@ namespace ChatBar.Tests
             Check(window.Popups.Count == 1 && Host(popup?.Core) == "accounts.google.com", "the sign-in link on Google's page about Chat opens Google's sign-in in a window of Chat Bar's own");
             Check(Desktop.BrowserWindows(window) == 0 && opened.Count == 0, "and nowhere else");
             Console.WriteLine("its window: " + Host(popup?.Core) + Where(popup?.Core) + " \"" + popup?.Text + "\"");
+        }
+
+        private static async Task<bool> NoBrowserWindows(ChatWindow window)
+        {
+            await Until(() => Desktop.BrowserWindows(window) == 0, seconds: 3);
+            var names = Desktop.BrowserWindowNames(window);
+            if (names.Count > 0) Console.WriteLine("      windows of the browser process: " + string.Join(", ", names));
+            return names.Count == 0;
         }
 
         private static string Host(CoreWebView2? core) =>
