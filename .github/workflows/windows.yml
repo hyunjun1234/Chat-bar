@@ -43,6 +43,21 @@ jobs:
           name: test-${{ matrix.os }}
           path: ${{ runner.temp }}/images
 
+  # Google's real signed-out pages. Not on every push to main: they change without notice.
+  google-pages:
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: dotnet build ChatBar.Tests -c Release --nologo
+      - run: ./ChatBar.Tests/bin/Release/net48/ChatBar.Tests.exe real "$env:RUNNER_TEMP/images"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: google-pages
+          path: ${{ runner.temp }}/images
+
   installer:
     runs-on: windows-latest
     timeout-minutes: 10

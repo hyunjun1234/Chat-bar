@@ -13,7 +13,10 @@ using System.Windows.Forms;
 
 namespace ChatBar.Tests
 {
-    /// <summary>Runs the real window and tray icon against a fake Google Chat. Usage: ChatBar.Tests.exe [image folder]</summary>
+    /// <summary>
+    /// Runs the real window and tray icon against a fake Google Chat. Usage: ChatBar.Tests.exe [image folder]
+    /// "ChatBar.Tests.exe real [image folder]" checks Google's own signed-out pages instead. It needs the internet.
+    /// </summary>
     internal static class Tests
     {
         private static int failures;
@@ -21,13 +24,15 @@ namespace ChatBar.Tests
         [STAThread]
         private static int Main(string[] args)
         {
-            var images = args.Length > 0 ? Directory.CreateDirectory(args[0]).FullName : null;
+            var real = args.FirstOrDefault() == "real";
+            var imageFolder = args.Skip(real ? 1 : 0).FirstOrDefault();
+            var images = imageFolder != null ? Directory.CreateDirectory(imageFolder).FullName : null;
             var folder = Path.Combine(Path.GetTempPath(), "ChatBarTests-" + Process.GetCurrentProcess().Id);
             Directory.CreateDirectory(folder);
             Log.Open(folder);
 
-            Rules();
-            if (images != null) SaveIcons(images);
+            if (!real) Rules();
+            if (!real && images != null) SaveIcons(images);
 
             new Thread(() =>
             {
@@ -42,13 +47,13 @@ namespace ChatBar.Tests
 
             Application.EnableVisualStyles();
             var opened = new List<Uri>();
-            using (var site = new FakeChat(48123))
-            using (var app = new TrayApp(site, folder, opened.Add, retryMilliseconds: 1000))
+            using (var fake = real ? null : new FakeChat(48123))
+            using (var app = new TrayApp((ChatSite?)fake ?? new ChatSite(), folder, opened.Add, retryMilliseconds: 1000))
             {
                 _ = app.Window.Handle;
                 app.Window.BeginInvoke(new Action(async () =>
                 {
-                    try { await Behaviour(app, site, opened, images); }
+                    try { await (fake == null ? GooglePages(app, opened, images) : Behaviour(app, fake, opened, images)); }
                     catch (Exception e) { Check(false, "unexpected error: " + e); }
                     app.Tray.ContextMenuStrip.Items[3].PerformClick();
                 }));
@@ -104,6 +109,7 @@ namespace ChatBar.Tests
             await Expect(app, ChatState.Unread, "badge without a number");
             await Run(window, "navigator.setAppBadge(0)");
             await Expect(app, ChatState.Read, "badge set to zero");
+            await Until(() => Run(window, "document.querySelector('iframe').contentDocument.title === '/chat/frame'"));
             await Run(window, "document.querySelector('iframe').contentWindow.navigator.setAppBadge(1)");
             await Expect(app, ChatState.Unread, "badge set from a frame");
             await Run(window, "document.querySelector('iframe').contentWindow.navigator.clearAppBadge()");
@@ -293,6 +299,50 @@ namespace ChatBar.Tests
             opened.Clear();
         }
 
+        /// <summary>Google's signed-out pages, without signing in: where the sign-in link on the page about Chat ends up.</summary>
+        private static async Task GooglePages(TrayApp app, List<Uri> opened, string? images)
+        {
+            var window = app.Window;
+            string Now() => $"main={Host(window.Core)}{Where(window.Core)} state={window.State} popups={window.Popups.Count} browser windows={Desktop.BrowserWindows(window)} sent to browser={opened.Count}";
+            async Task Settle()
+            {
+                var last = "";
+                for (var same = 0; same < 6;)
+                {
+                    await Task.Delay(500);
+                    var now = window.Core!.Source + await Run(window, "document.readyState");
+                    same = now == last && now.EndsWith("\"complete\"") ? same + 1 : 0;
+                    last = now;
+                }
+            }
+            const string newWindowLinks = "JSON.stringify([...document.querySelectorAll('a[target=_blank]')].map(a => a.host + a.pathname + ' ' + a.textContent.trim().slice(0, 20)))";
+
+            await app.StartAsync(hidden: false);
+            await Settle();
+            Console.WriteLine("start: " + Now());
+            Check(window.State == ChatState.Offline, "signed out is offline");
+            Console.WriteLine("links that open a window: " + await Run(window, newWindowLinks));
+            if (images != null) Capture(Path.Combine(images, "google-start.png"));
+
+            window.Core!.Navigate("https://workspace.google.com/products/chat/");
+            await Settle();
+            Console.WriteLine("page about Chat: " + Now());
+            const string signIn = "[...document.querySelectorAll('a[target=_blank]')].filter(a => a.host === 'accounts.google.com')";
+            Console.WriteLine("sign-in links that open a window: " + await Run(window, signIn + ".length"));
+            if (images != null) Capture(Path.Combine(images, "google-about-chat.png"));
+            await Run(window, signIn + "[0].click()");
+            await Task.Delay(3000);
+            await Settle();
+            Console.WriteLine("after its sign-in link: " + Now());
+            if (images != null) Capture(Path.Combine(images, "google-after-sign-in-link.png"));
+            Check(Host(window.Core) == "accounts.google.com", "the sign-in link on Google's page about Chat loads in the main window");
+            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and opens no other window");
+            Check(opened.Count == 0, "and sends nothing to the browser");
+        }
+
+        private static string Host(CoreWebView2? core) =>
+            Uri.TryCreate(core?.Source, UriKind.Absolute, out var uri) ? uri.Host : "";
+
         private static string Where(CoreWebView2? core) =>
             Uri.TryCreate(core?.Source, UriKind.Absolute, out var uri) ? uri.AbsolutePath : "";
 
@@ -318,6 +368,12 @@ namespace ChatBar.Tests
         private static async Task Until(Func<bool> condition, int seconds = 15)
         {
             for (var i = 0; i < seconds * 10 && !condition(); i++) await Task.Delay(100);
+        }
+
+        /// <summary>Waits for a script to answer true.</summary>
+        private static async Task Until(Func<Task<string>> script, int seconds = 15)
+        {
+            for (var i = 0; i < seconds * 10 && await script() != "true"; i++) await Task.Delay(100);
         }
 
         private static void Check(bool ok, string name)
