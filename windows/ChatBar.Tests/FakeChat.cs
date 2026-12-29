@@ -43,7 +43,7 @@ namespace ChatBar.Tests
         public override Uri Start => new Uri($"http://localhost:{port}/chat");
         public override string[] NotificationOrigins => new[] { $"http://localhost:{port}" };
         public override bool IsChatPage(Uri uri) => IsHere(uri) && uri.AbsolutePath.StartsWith("/chat");
-        public override bool OpensInApp(Uri uri) => IsChatPage(uri) || (IsHere(uri) && uri.AbsolutePath == "/signin");
+        public override bool IsSignIn(Uri uri) => IsHere(uri) && uri.AbsolutePath == "/signin";
 
         private bool IsHere(Uri uri) => uri.IsLoopback && uri.Port == port;
 

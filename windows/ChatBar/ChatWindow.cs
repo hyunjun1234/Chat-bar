@@ -22,6 +22,8 @@ namespace ChatBar
         private readonly Action<Uri> openExternal;
         private readonly UnreadTracker unread = new UnreadTracker();
         private readonly Timer retry;
+        private readonly List<PopupWindow> popups = new List<PopupWindow>();
+        private CoreWebView2Environment? environment;
         private WebView2? webView;
         private bool pageLoaded;
         private bool quitting;
@@ -53,15 +55,15 @@ namespace ChatBar
 
         internal CoreWebView2? Core => webView?.CoreWebView2;
 
-        /// <summary>Windows that pages opened and that Chat Bar hosts.</summary>
-        internal IReadOnlyList<PopupWindow> Popups { get; } = new List<PopupWindow>();
+        /// <summary>Windows that pages asked for.</summary>
+        internal IReadOnlyList<PopupWindow> Popups => popups;
 
         /// <summary>Loads Google Chat. Works while the window is hidden.</summary>
         public async Task LoadAsync()
         {
             _ = Handle;
             var options = new CoreWebView2EnvironmentOptions { Language = CultureInfo.CurrentUICulture.Name };
-            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataFolder, "WebView2"), options);
+            environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataFolder, "WebView2"), options);
             Log.Write($"Chat Bar {Application.ProductVersion}, WebView2 {environment.BrowserVersionString}");
 
             var view = new WebView2 { Dock = DockStyle.Fill };
@@ -108,6 +110,12 @@ namespace ChatBar
             Close();
         }
 
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            ClosePopups();
+            base.OnFormClosed(e);
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
@@ -144,6 +152,7 @@ namespace ChatBar
             unread.Reset();
             pageLoaded = !e.IsErrorPage;
             if (e.IsErrorPage) { Log.Write("page failed to load"); retry.Start(); } else retry.Stop();
+            if (pageLoaded && Uri.TryCreate(Core?.Source, UriKind.Absolute, out var page)) Log.Write($"page: {Log.Place(page)}");
             UpdateState();
         }
 
@@ -181,12 +190,67 @@ namespace ChatBar
             Notified?.Invoke(notification);
         }
 
-        private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+        /// <summary>
+        /// A page asks for a new window. Left alone, WebView2 opens one of its own that Chat Bar
+        /// cannot see or steer: signing in there leaves the main window signed out.
+        /// </summary>
+        private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) { e.Handled = true; return; }
-            if (site.OpensInApp(uri)) return;
-            e.Handled = true;
-            openExternal(uri);
+            var fromChat = Uri.TryCreate(((CoreWebView2)sender!).Source, UriKind.Absolute, out var asking) && site.IsChatPage(asking);
+            Uri.TryCreate(e.Uri, UriKind.Absolute, out var target);
+            var opens = target == null && !string.IsNullOrEmpty(e.Uri) ? Opens.Nowhere : NewWindows.Decide(site, fromChat, target);
+            // Only pages on the way to signing in are named: a link in a message is nobody's business.
+            Log.Write($"window from {(fromChat ? "Chat" : Log.Place(asking ?? site.Start))} -> {opens}{(opens == Opens.Inside && target != null ? " " + Log.Place(target) : "")}");
+            if (opens != Opens.Inside)
+            {
+                e.Handled = true;
+                if (opens == Opens.Browser) openExternal(target!);
+                return;
+            }
+
+            // The page that asked waits until the window exists, and then gets it as the one it opened.
+            var deferral = e.GetDeferral();
+            PopupWindow? popup = null;
+            try
+            {
+                popup = new PopupWindow(site, openExternal, fromChat, Icon, e.WindowFeatures);
+                var core = await popup.LoadAsync(environment!, OnNewWindowRequested);
+                if (quitting || IsDisposed) throw new OperationCanceledException();
+                popup.ReachedChat += OnPopupReachedChat;
+                popup.FormClosed += (_, _) => popups.Remove(popup);
+                popups.Add(popup);
+                e.NewWindow = core;
+                popup.Show();
+                popup.Activate();
+            }
+            catch (Exception error)
+            {
+                Log.Write($"window not opened: {error.GetType().Name}");
+                e.Handled = true;
+                popup?.Dispose();
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }
+
+        /// <summary>
+        /// Signing in ended in a window of its own. The main window is still on the page it was
+        /// left on, so bring it to Chat, which now opens signed in.
+        /// </summary>
+        private void OnPopupReachedChat(PopupWindow popup)
+        {
+            if (popup.FromChat || State != ChatState.Offline) return;
+            Log.Write("signed in from a window");
+            popup.CloseSoon();
+            Core?.Navigate(site.Start.AbsoluteUri);
+            ShowWindow();
+        }
+
+        private void ClosePopups()
+        {
+            foreach (var popup in popups.ToArray()) popup.Close();
         }
 
         private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
@@ -203,6 +267,7 @@ namespace ChatBar
                     {
                         pageLoaded = false;
                         UpdateState();
+                        ClosePopups();
                         if (webView != null) { Controls.Remove(webView); webView.Dispose(); webView = null; }
                         try { await LoadAsync(); }
                         catch (Exception error) { Log.Write($"restart failed: {error.GetType().Name}"); }
@@ -256,11 +321,6 @@ namespace ChatBar
             try { File.WriteAllText(BoundsFile, FormattableString.Invariant($"{b.X},{b.Y},{b.Width},{b.Height},{maximized}")); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
-    }
-
-    internal sealed class PopupWindow : Form
-    {
-        internal CoreWebView2? Core => null;
     }
 
     internal sealed class ChatNotification

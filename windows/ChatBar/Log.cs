@@ -16,6 +16,10 @@ namespace ChatBar
             if (file.Exists && file.Length > MaxBytes) file.Delete();
         }
 
+        /// <summary>A page's site and the first part of its path. The rest can name a conversation.</summary>
+        public static string Place(Uri page) =>
+            page.IsFile || page.Host.Length == 0 ? page.Scheme + ":" : page.Host + "/" + page.AbsolutePath.Trim('/').Split('/')[0];
+
         public static void Write(string line)
         {
             if (path == null) return;

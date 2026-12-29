@@ -82,8 +82,19 @@ namespace ChatBar.Tests
             Check(!site.IsChatPage(new Uri("https://accounts.google.com/v3/signin/identifier?continue=https://chat.google.com/")), "sign-in is not the chat page");
             Check(!site.IsChatPage(new Uri("http://chat.google.com/")), "insecure page is not trusted");
             Check(!site.IsChatPage(new Uri("https://chat.google.com.example.com/")), "look-alike address is not trusted");
-            Check(site.OpensInApp(new Uri("https://accounts.google.com/AddSession")), "sign-in window stays in the app");
-            Check(!site.OpensInApp(new Uri("https://www.google.com/url?q=https://example.com")), "links open in the browser");
+
+            Opens From(bool chat, string? address) => NewWindows.Decide(site, chat, address == null ? null : new Uri(address));
+            Check(From(chat: true, "https://www.google.com/url?q=https://example.com") == Opens.Browser, "a link in a message opens in the browser");
+            Check(From(chat: true, "mailto:someone@example.com") == Opens.Browser, "a mail link opens in the mail program");
+            Check(From(chat: true, "https://accounts.google.com/AddSession") == Opens.Inside, "adding an account stays inside");
+            Check(From(chat: true, "https://chat.google.com/u/0/app/chat/abc") == Opens.Inside, "a conversation in its own window stays inside");
+            Check(From(chat: true, "https://accounts.google.com.example.com/") == Opens.Browser, "a look-alike account page does not");
+            Check(From(chat: true, null) == Opens.Inside && From(chat: true, "about:blank") == Opens.Inside, "a window without an address yet stays inside");
+            Check(From(chat: true, "file:///C:/Windows/win.ini") == Opens.Nowhere && From(chat: false, "ms-settings:") == Opens.Nowhere, "other kinds of address open nowhere");
+            Check(From(chat: false, "https://accounts.google.com/ServiceLogin?continue=https://chat.google.com/") == Opens.Inside, "Google's sign-in from another page stays inside");
+            Check(From(chat: false, "https://login.example.ac.kr/sso") == Opens.Inside, "a school's sign-in stays inside");
+            Check(From(chat: false, "https://support.google.com/accounts") == Opens.Inside, "so does help while signing in");
+            Check(From(chat: false, "mailto:someone@example.com") == Opens.Browser, "a mail link while signing in opens in the mail program");
         }
 
         private static async Task Behaviour(TrayApp app, FakeChat site, List<Uri> opened, string? images)
@@ -230,13 +241,21 @@ namespace ChatBar.Tests
             // Google's page about Chat: its sign-in link opens a new window.
             await SignedOutAt("/landing");
             Check(window.State == ChatState.Offline, "a page about Chat is offline");
+            window.Close();
             await Run(window, "document.querySelector('#login').click()");
-            await Until(() => Where(window.Core) == "/signin", seconds: 5);
-            Check(Where(window.Core) == "/signin", "a sign-in link that opens a new window loads in the main window");
-            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and opens no other window");
-            await Run(window, "document.querySelector('#next').click()");
+            await Until(() => window.Popups.Count == 1, seconds: 5);
+            Check(window.Popups.Count == 1 && Desktop.BrowserWindows(window) == 0, "a sign-in link that opens a new window opens one of Chat Bar's own");
+            if (window.Popups.Count == 1)
+            {
+                var popup = window.Popups[0];
+                await Until(() => Where(popup.Core) == "/signin", seconds: 5);
+                Check(popup.Visible && popup.Text == "/signin", "showing the sign-in page");
+                await popup.Core!.ExecuteScriptAsync("document.querySelector('#next').click()");
+            }
             await Until(() => window.State == ChatState.Read, seconds: 5);
-            Check(window.State == ChatState.Read, "signing in there turns the icon green");
+            Check(window.State == ChatState.Read && Where(window.Core) == "/chat", "signing in there turns the icon green");
+            await Until(() => window.Popups.Count == 0 && window.Visible, seconds: 5);
+            Check(window.Popups.Count == 0 && window.Visible, "and leaves the main window open on Chat");
 
             // A school or company account: the sign-in page opens another site, which reports back.
             await SignedOutAt("/signin");
@@ -265,7 +284,7 @@ namespace ChatBar.Tests
                 await popup.Core!.ExecuteScriptAsync("location.href = '/chat'");
             }
             await Until(() => window.State == ChatState.Read, seconds: 5);
-            Check(window.State == ChatState.Read, "signing in inside another window brings the main window to Chat");
+            Check(window.State == ChatState.Read && Where(window.Core) == "/chat", "signing in inside another window brings the main window to Chat");
             await Until(() => window.Popups.Count == 0, seconds: 5);
             Check(window.Popups.Count == 0, "and closes that window");
             Check(opened.Count == 0, "nothing went to the browser while signing in");
@@ -335,9 +354,10 @@ namespace ChatBar.Tests
             await Settle();
             Console.WriteLine("after its sign-in link: " + Now());
             if (images != null) Capture(Path.Combine(images, "google-after-sign-in-link.png"));
-            Check(Host(window.Core) == "accounts.google.com", "the sign-in link on Google's page about Chat loads in the main window");
-            Check(window.Popups.Count == 0 && Desktop.BrowserWindows(window) == 0, "and opens no other window");
-            Check(opened.Count == 0, "and sends nothing to the browser");
+            var popup = window.Popups.FirstOrDefault();
+            Check(window.Popups.Count == 1 && Host(popup?.Core) == "accounts.google.com", "the sign-in link on Google's page about Chat opens Google's sign-in in a window of Chat Bar's own");
+            Check(Desktop.BrowserWindows(window) == 0 && opened.Count == 0, "and nowhere else");
+            Console.WriteLine("its window: " + Host(popup?.Core) + Where(popup?.Core) + " \"" + popup?.Text + "\"");
         }
 
         private static string Host(CoreWebView2? core) =>

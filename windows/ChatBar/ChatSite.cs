@@ -15,9 +15,8 @@ namespace ChatBar
         /// <summary>May show notifications without asking.</summary>
         public virtual string[] NotificationOrigins => new[] { "https://chat.google.com", "https://mail.google.com" };
 
-        /// <summary>New windows that need the signed-in session. Every other link opens in the default browser.</summary>
-        public virtual bool OpensInApp(Uri uri) =>
-            IsChatPage(uri) || IsHost(uri, "accounts.google.com") || uri.AbsoluteUri == "about:blank";
+        /// <summary>Google's account pages: signing in, adding an account, letting a Chat app use the account.</summary>
+        public virtual bool IsSignIn(Uri uri) => IsHost(uri, "accounts.google.com");
 
         private static bool IsHost(Uri uri, string host) =>
             uri.Scheme == Uri.UriSchemeHttps && string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase);
