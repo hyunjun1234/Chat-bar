@@ -25,11 +25,18 @@ WizardStyle=modern
 [Languages]
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 
+[Tasks]
+Name: "startmenu"; Description: "시작 메뉴에 Chat Bar 추가"
+
+[InstallDelete]
+; Added by an earlier installation, not wanted any more.
+Type: files; Name: "{autoprograms}\Chat Bar.lnk"; Tasks: not startmenu
+
 [Files]
 Source: "ChatBar\bin\Release\net48\*"; DestDir: "{app}"; Excludes: "*.xml,*.pdb"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Chat Bar"; Filename: "{app}\ChatBar.exe"
+Name: "{autoprograms}\Chat Bar"; Filename: "{app}\ChatBar.exe"; Tasks: startmenu
 
 [Registry]
 ; Written by the app itself. Listed here so that uninstalling removes it.

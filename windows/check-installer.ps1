@@ -26,7 +26,8 @@ function Save-Screen($name) {
 New-Item -ItemType Directory -Force $Images | Out-Null
 $setup = Start-Process .\ChatBarSetup.exe '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
 Check ($setup.ExitCode -eq 0 -and (Test-Path $app)) 'installs without an administrator'
-Check (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Chat Bar.lnk") 'start menu shortcut'
+$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Chat Bar.lnk"
+Check (Test-Path $shortcut) 'start menu shortcut'
 
 Start-Process $app
 Check (Wait-Until { (Running).Count -eq 1 -and (Running)[0].MainWindowHandle -ne 0 }) 'opens a window'
@@ -37,8 +38,9 @@ Start-Process $app -Wait
 Check ((Running).Count -eq 1) 'a second start does not add another copy'
 Check (Test-Path "$data\WebView2") 'keeps its data in the user folder'
 
-$setup = Start-Process .\ChatBarSetup.exe '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
+$setup = Start-Process .\ChatBarSetup.exe '/VERYSILENT', '/SUPPRESSMSGBOXES', '/MERGETASKS=!startmenu' -Wait -PassThru
 Check ($setup.ExitCode -eq 0 -and (Running).Count -eq 0) 'installing again closes the running copy'
+Check (-not (Test-Path $shortcut)) 'and removes the start menu shortcut when it is turned off'
 
 Start-Process $app '--hidden'
 Check (Wait-Until { (Running).Count -eq 1 }) 'starts in the tray'

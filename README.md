@@ -94,7 +94,7 @@ defaults write com.local.chatbar targetBundleID "$(mdls -raw -name kMDItemCFBund
 
 Google Chat이 Chat Bar 창 안에서 열립니다. Chrome이나 Google Chat 앱은 없어도 됩니다.
 
-1. `ChatBarSetup.exe`를 실행합니다. 서명하지 않은 프로그램이라 **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누른 다음 **실행**을 누릅니다. 관리자 권한은 필요 없습니다.
+1. `ChatBarSetup.exe`를 실행합니다. 서명하지 않은 프로그램이라 **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누른 다음 **실행**을 누릅니다. 관리자 권한은 필요 없습니다. 시작 메뉴에 넣지 않으려면 설치 화면에서 **시작 메뉴에 Chat Bar 추가**를 끕니다.
 2. Chat Bar 창에서 Google 계정으로 로그인합니다. 한 번만 하면 됩니다.
 3. Windows 11은 새 아이콘을 `^` 안에 숨깁니다. **설정 > 개인 설정 > 작업 표시줄 > 기타 시스템 트레이 아이콘**에서 Chat Bar를 켭니다.
 
