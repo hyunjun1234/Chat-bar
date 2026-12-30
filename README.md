@@ -157,7 +157,7 @@ dotnet build ChatBar -c Release
 
 ## 확인한 환경
 
-2026-12-29 기준입니다. Mac은 Chat Bar 1.1, macOS 27.2.1, Chrome 159이고 Windows는 Chat Bar 1.2, WebView2 158과 159입니다.
+2026-12-30 기준입니다. Mac은 Chat Bar 1.1, macOS 27.2.1, Chrome 159이고 Windows는 Chat Bar 1.2.1, WebView2 158과 159입니다.
 
 | Mac | 결과 |
 |---|---|
@@ -173,7 +173,7 @@ dotnet build ChatBar -c Release
 | Windows 11 (ARM) | 확인, Ctrl+W와 마우스 클릭은 미확인 |
 | Windows 10 | 미확인 |
 | 설치, 업데이트, 삭제 | 확인 |
-| Google 로그인 화면 | 열리는 것까지 확인, 로그인은 미확인 |
+| Google 로그인 | 확인 |
 | 빨간 점, 팝업, Ctrl+W | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 팝업을 누르면 그 대화로 이동 | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 설치 경고 창과 Windows 설정의 메뉴 이름 | 미확인 |
