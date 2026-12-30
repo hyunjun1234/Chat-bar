@@ -180,6 +180,13 @@ namespace ChatBar
         private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) { e.Handled = true; return; }
+            if (Uri.TryCreate(Core?.Source, UriKind.Absolute, out var current) && site.ReplacesPage(current, uri))
+            {
+                e.Handled = true;
+                Log.Write("new window opened in the main window");
+                Core!.Navigate(uri.AbsoluteUri);
+                return;
+            }
             if (site.OpensInApp(uri)) return;
             e.Handled = true;
             openExternal(uri);

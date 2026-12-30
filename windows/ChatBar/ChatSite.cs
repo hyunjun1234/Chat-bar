@@ -19,6 +19,17 @@ namespace ChatBar
         public virtual bool OpensInApp(Uri uri) =>
             IsChatPage(uri) || IsHost(uri, "accounts.google.com") || uri.AbsoluteUri == "about:blank";
 
+        /// <summary>Google's own sign-in. Its links, such as the terms, must not replace a half-finished sign-in.</summary>
+        public virtual bool IsSignInPage(Uri uri) => IsHost(uri, "accounts.google.com");
+
+        /// <summary>
+        /// Whether a new window should load in the main window instead. When signed out, Google can show
+        /// a page about Chat whose sign-in button opens a new window. Chat would then run in that window,
+        /// where Chat Bar does not see it.
+        /// </summary>
+        public bool ReplacesPage(Uri current, Uri next) =>
+            OpensInApp(next) && next.AbsoluteUri != "about:blank" && !IsChatPage(current) && !IsSignInPage(current);
+
         private static bool IsHost(Uri uri, string host) =>
             uri.Scheme == Uri.UriSchemeHttps && string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase);
     }

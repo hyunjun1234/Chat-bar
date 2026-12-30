@@ -79,6 +79,14 @@ namespace ChatBar.Tests
             Check(!site.IsChatPage(new Uri("https://chat.google.com.example.com/")), "look-alike address is not trusted");
             Check(site.OpensInApp(new Uri("https://accounts.google.com/AddSession")), "sign-in window stays in the app");
             Check(!site.OpensInApp(new Uri("https://www.google.com/url?q=https://example.com")), "links open in the browser");
+
+            var about = new Uri("https://workspace.google.com/products/chat/");
+            var signIn = new Uri("https://accounts.google.com/ServiceLogin?continue=https://chat.google.com/");
+            Check(site.ReplacesPage(about, signIn), "sign-in from the page about Chat stays in the main window");
+            Check(!site.ReplacesPage(signIn, new Uri("https://accounts.google.com/TOS")), "terms do not replace the sign-in");
+            Check(!site.ReplacesPage(new Uri("https://chat.google.com/app/home"), signIn), "a new window does not replace Chat");
+            Check(!site.ReplacesPage(about, new Uri("https://example.com/")), "outside links do not replace the page");
+            Check(!site.ReplacesPage(about, new Uri("about:blank")), "an empty window does not replace the page");
         }
 
         private static async Task Behaviour(TrayApp app, FakeChat site, List<Uri> opened, string? images)
@@ -195,6 +203,12 @@ namespace ChatBar.Tests
             await Expect(app, ChatState.Offline, "sign-in page is offline");
             window.Core!.Navigate(site.Start.AbsoluteUri);
             await Expect(app, ChatState.Read, "a new page starts as read");
+
+            window.Core!.Navigate(new Uri(site.Start, "/about").AbsoluteUri);
+            await Expect(app, ChatState.Offline, "page about Chat is offline");
+            await Until(() => window.Core!.DocumentTitle == "/about");
+            await Run(window, "window.open('/chat')");
+            await Expect(app, ChatState.Read, "signing in from there loads Chat in the main window");
 
             site.Dispose();
             window.Core!.Reload();
