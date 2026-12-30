@@ -431,6 +431,31 @@ namespace ChatBar.Tests
             await Task.Delay(700);
             Check(terms != null && await Run(window, "window.typed") == "1" && window.State == ChatState.Offline, "closing a window leaves a sign-in page in the main window as it was");
 
+            // The main window has gone on to the school's page by itself. Closing the sign-in window leaves that too.
+            await Go("/landing", ChatState.Offline);
+            signIn = await SignInWindow();
+            await Go("/sso", ChatState.Offline);
+            await Run(window, "window.typed = 1");
+            signIn?.Close();
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            await Task.Delay(700);
+            Check(signIn != null && await Run(window, "window.typed") == "1" && Where(window.Core) == "/sso", "and a page that the main window went on to by itself");
+
+            // A window that opens the next one and closes itself.
+            await Run(window, "window.open('/hop'); 0");
+            await Until(() => window.Popups.Count == 1 && Where(window.Popups[0].Core) == "/sso", seconds: 8);
+            var next = window.Popups.FirstOrDefault();
+            Check(window.Popups.Count == 1 && next != null && await At(next, "/sso") && next.Visible, "a window that opens the next one and closes itself leaves the next one open");
+            foreach (var left in window.Popups.ToArray()) left.Close();
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+
+            // A window that is closed again at once.
+            await Run(window, "window.open('').close(); 0");
+            await Task.Delay(1500);
+            await Until(() => window.Popups.Count == 0, seconds: 5);
+            Check(window.Popups.Count == 0 && await NoBrowserWindows(window), "a window that its opener closes at once does not stay");
+            foreach (var left in window.Popups.ToArray()) left.Close();
+
             // Signed in: windows that Chat needs stay inside, links still leave.
             await Go("/chat", ChatState.Read);
             var toasts = notified();

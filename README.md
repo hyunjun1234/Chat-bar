@@ -177,8 +177,8 @@ Mac은 2026-12-29, Chat Bar 1.1, macOS 27.2.1, Chrome 159 기준입니다. Windo
 | Windows 11 (ARM) | 확인, Ctrl+W와 마우스 클릭은 미확인 |
 | Windows 10 | 미확인 |
 | 설치, 업데이트, 삭제 | 확인 |
-| Google 로그인 | Windows PC 1대에서 1.2로 로그인됨. 1.2.1의 로그인 창은 실제 계정으로 미확인 |
-| Google 소개 페이지의 로그인 링크 | Chat Bar 창으로 열리는 것까지 확인 |
+| 실제 Google 계정으로 로그인 | 미확인 |
+| Google 소개 페이지의 로그인 링크 | 로그인 화면이 Chat Bar 창으로 열리는 것까지 확인 |
 | 로그인 창에서 로그인한 뒤 본 창이 Google Chat으로 이동 | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 빨간 점, 팝업, Ctrl+W | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |
 | 팝업을 누르면 그 대화로 이동 | 시험용 페이지에서 확인, 실제 Google Chat은 미확인 |

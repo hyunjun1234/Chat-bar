@@ -16,6 +16,8 @@ namespace ChatBar
         private readonly ChatSite site;
         private readonly Action<Uri> openExternal;
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
+        private int opening;
+        private bool closeWanted;
 
         /// <param name="fromChat">Chat opened it, and not a page on the way to signing in.</param>
         /// <param name="target">The address it was asked for, or null when that comes later.</param>
@@ -84,7 +86,19 @@ namespace ChatBar
         public void CloseSoon()
         {
             if (IsDisposed || !IsHandleCreated) return;
+            if (opening > 0) { closeWanted = true; return; }
             BeginInvoke(new Action(Close));
+        }
+
+        /// <summary>
+        /// A window that this one asked for is being made. Until it is handed over this one stays,
+        /// even if its page closes it in the same breath.
+        /// </summary>
+        public void Hold() => opening++;
+
+        public void Release()
+        {
+            if (--opening == 0 && closeWanted) CloseSoon();
         }
 
         public void Dismiss()
