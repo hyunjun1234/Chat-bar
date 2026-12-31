@@ -168,9 +168,19 @@ namespace ChatBar.Tests
             {
                 await Task.Delay(1500);
                 if (images != null) Capture(Path.Combine(images, "popup.png"));
-                Desktop.ClickPopup();
+                // It can slide in late, and then the click misses. A popup that took a click is gone from the list.
+                for (var attempt = 0; attempt < 6 && !window.Visible && Desktop.PopupCount() == 1; attempt++)
+                {
+                    Desktop.ClickPopup();
+                    await Until(() => window.Visible, seconds: 1);
+                }
                 await Until(() => window.Visible);
                 await Task.Delay(500);
+                if (!window.Visible)
+                {
+                    Console.WriteLine($"popups still listed after the clicks: {Desktop.PopupCount()}");
+                    if (images != null) Capture(Path.Combine(images, "popup-not-opened.png"));
+                }
                 Check(window.Visible && Desktop.IsInFront(window), "clicking the popup brings the window to the front");
                 Check(await Run(window, "clicked") == "\"홍길동\"", "and opens its conversation");
                 window.Close();
