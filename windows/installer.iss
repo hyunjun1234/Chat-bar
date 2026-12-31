@@ -63,3 +63,18 @@ begin
     Exec(ExpandConstant('{app}\ChatBar.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
 end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+  Attempt: Integer;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  { The browser inside Chat Bar ends a moment later than Chat Bar and keeps its files open until then. }
+  Data := ExpandConstant('{localappdata}\ChatBar');
+  for Attempt := 1 to 50 do
+  begin
+    if not DirExists(Data) then Exit;
+    if not DelTree(Data, True, True, True) then Sleep(200);
+  end;
+end;
